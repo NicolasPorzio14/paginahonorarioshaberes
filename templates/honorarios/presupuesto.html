@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% load formato %}
+{% block titulo %}Presupuestos{% endblock %}
+{% block contenido %}
+<h1>Presupuesto</h1>
+<p class="subtitulo">Valor de arranque con la tabla de módulos: módulos por empleado × empleados × valor módulo, redondeado hacia abajo a la decena (igual que la hoja CÁLCULO).</p>
+<form method="post" class="panel">{% csrf_token %}
+  <div class="form-grid">
+    {% for campo in form %}{% if campo.name != "guardar" %}
+      <div class="campo">{{ campo.label_tag }}{{ campo }}{% if campo.help_text %}<div class="ayuda">{{ campo.help_text }}</div>{% endif %}{{ campo.errors }}</div>
+    {% endif %}{% endfor %}
+  </div>
+  <p><label>{{ form.guardar }} {{ form.guardar.label }}</label></p>
+  <button class="btn primario" type="submit">Calcular</button>
+</form>
+
+{% if resultado %}
+<div class="tarjetas">
+  <div class="tarjeta"><div class="etiqueta">Honorario mensual</div><div class="valor">{{ resultado.honorario|pesos }}</div>
+    <div class="muted">{{ resultado.costo|pesos }} por empleado</div></div>
+  <div class="tarjeta"><div class="etiqueta">Valor módulo</div><div class="valor">{{ resultado.valor_modulo|pesos:2 }}</div>
+    <div class="muted">{{ resultado.fuente }}</div></div>
+  {% if resultado.blanqueo is not None %}
+  <div class="tarjeta"><div class="etiqueta">Blanqueo laboral</div><div class="valor">{{ resultado.blanqueo|pesos }}</div>
+    <div class="muted">empleados × períodos × costo por empleado × (1 − descuento)</div></div>
+  {% endif %}
+</div>
+<p class="formula">{{ resultado.formula }}</p>
+{% endif %}
+
+<h2>Últimos presupuestos guardados</h2>
+<table class="datos">
+  <thead><tr><th>Fecha</th><th>Prospecto</th><th>Estudio</th><th>Tipo</th><th class="num">Empl.</th><th>Complejidad</th><th class="num">Honorario</th><th class="num">Blanqueo</th></tr></thead>
+  <tbody>{% for p in ultimos %}
+    <tr><td>{{ p.fecha|date:"d/m/Y" }}</td><td>{{ p.prospecto }}</td><td>{{ p.estudio|default:"Directo" }}</td><td>{{ p.get_tipo_display }}</td>
+      <td class="num">{{ p.cantidad }}</td><td>{{ p.get_complejidad_display }}</td><td class="num">{{ p.honorario|pesos }}</td><td class="num">{{ p.honorario_blanqueo|pesos }}</td></tr>
+  {% empty %}<tr><td colspan="8" class="muted">Ninguno todavía.</td></tr>{% endfor %}</tbody>
+</table>
+{% endblock %}

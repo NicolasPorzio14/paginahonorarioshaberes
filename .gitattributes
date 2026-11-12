@@ -1,0 +1,4 @@
+# Los scripts que corren en Render (Linux) deben quedar con fin de línea LF.
+*.sh text eol=lf
+*.py text eol=lf
+*.yaml text eol=lf

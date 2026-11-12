@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% load formato %}
+{% block titulo %}{{ estudio.nombre }}{% endblock %}
+{% block contenido %}
+<div class="encabezado">
+  <div>
+    <h1>{{ estudio.nombre }}</h1>
+    <p class="subtitulo">
+      {{ estudio.get_frecuencia_ajuste_display }}{% if estudio.frecuencia_ajuste == "TRIMESTRAL" %} (meses {{ estudio.meses_ajuste }}){% if estudio.dotacion_solo_en_ajuste %}, la dotación solo impacta en el mes de ajuste{% endif %}{% endif %}
+      · Descuento: {% if estudio.descuento_pct %}{{ estudio.descuento_pct|pct:0 }} {{ estudio.get_descuento_modo_display|lower }}{% else %}no{% endif %}
+      · Redondeo: {{ estudio.get_redondeo_modo_display|lower }}, {{ estudio.get_redondeo_digitos_display|lower }}
+      · Módulo: {% if estudio.usa_modulo_general %}general (DATOS){% else %}propio del estudio{% endif %}
+      · F931 {% if estudio.dotacion_mismo_mes %}del mismo mes{% else %}del mes anterior{% endif %}
+      · Criterio del 15 %: {% if estudio.aplica_criterio_nomina %}sí{% else %}no{% endif %}
+    </p>
+  </div>
+  <div class="acciones">
+    {% if user.is_staff %}<a class="btn" href="{% url 'admin:clientes_estudio_change' estudio.pk %}">Editar estudio</a>{% endif %}
+  </div>
+</div>
+
+<div class="panel">
+  <strong>Contacto:</strong> {{ estudio.emails|default:"sin e-mails" }}{% if estudio.cuit %} · CUIT {{ estudio.cuit }}{% endif %}
+  {% if estudio.observaciones %}<details><summary>Observaciones</summary><pre class="formula">{{ estudio.observaciones }}</pre></details>{% endif %}
+  {% if grupos %}<details><summary>Grupos de envío ({{ grupos|length }})</summary>
+    <ul>{% for g in grupos %}<li>{{ g.nombre }} — {{ g.get_modo_envio_display }}{% if not g.facturar %} · no se factura{% endif %}{% if g.emisor %} · factura {{ g.emisor }}{% endif %} · {{ g.destinatarios|default:"sin destinatarios" }}</li>{% endfor %}</ul>
+  </details>{% endif %}
+</div>
+
+<form class="filtros" method="get">
+  <div><label>Meses</label><select name="meses">
+    <option value="6" {% if meses == 6 %}selected{% endif %}>6</option>
+    <option value="12" {% if meses == 12 %}selected{% endif %}>12</option>
+    <option value="24" {% if meses == 24 %}selected{% endif %}>24</option>
+    <option value="36" {% if meses == 36 %}selected{% endif %}>36</option></select></div>
+  <div><label><input type="checkbox" name="inactivas" value="1" {% if mostrar_inactivas %}checked{% endif %}> todas las empresas</label></div>
+  <button class="btn" type="submit">Ver</button>
+</form>
+
+<div class="tabla-scroll">
+<table class="datos">
+  <thead><tr><th>Empresa</th><th>Compl.</th>
+    {% for p in columnas %}<th class="num">{{ p|mes_corto }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for f in filas %}
+    <tr class="{% if not f.empresa.activo %}inactiva{% endif %}">
+      <td><a href="{% url 'clientes:empresa' f.empresa.pk %}">{{ f.empresa.razon_social }}</a></td>
+      <td>{{ f.empresa.complejidad|slice:":1" }}{% if f.empresa.categoria != "NORMAL" %} ({{ f.empresa.get_categoria_display|lower }}){% endif %}</td>
+      {% for h in f.celdas %}<td class="num">{% if h %}{{ h.honorario_final|pesos }}<br><span class="muted">{{ h.cantidad }} empl.</span>{% endif %}</td>{% endfor %}
+    </tr>
+  {% endfor %}
+  <tr class="subtotal"><td colspan="2">Subtotal</td>{% for t in historial %}<td class="num">{{ t.subtotal|pesos }}</td>{% endfor %}</tr>
+  {% if estudio.descuento_modo == "TOTAL" %}
+  <tr class="subtotal"><td colspan="2">Descuento {{ estudio.descuento_pct|pct:0 }}</td>{% for t in historial %}<td class="num">{% if t %}−{{ t.descuento|pesos }}{% endif %}</td>{% endfor %}</tr>
+  {% endif %}
+  <tr class="total"><td colspan="2">Total a cobrar</td>{% for t in historial %}<td class="num">{{ t.total|pesos }}</td>{% endfor %}</tr>
+  <tr><td colspan="2" class="muted">Empleados</td>{% for t in historial %}<td class="num muted">{{ t.empleados|numero }}</td>{% endfor %}</tr>
+  </tbody>
+</table>
+</div>
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% load formato %}
+{% block titulo %}Parámetros{% endblock %}
+{% block contenido %}
+<div class="encabezado">
+  <div>
+    <h1>Parámetros</h1>
+    <p class="subtitulo">Regla: el % del período M es la variación del IPC (INDEC) de M-1, redondeada a 1 decimal. Se puede corregir a mano.</p>
+  </div>
+  <div class="acciones">
+    <form method="post" action="{% url 'parametros:actualizar_ipc' %}">{% csrf_token %}
+      <button class="btn primario" type="submit">Actualizar IPC desde la API</button></form>
+    {% if user.is_staff %}<a class="btn" href="{% url 'admin:parametros_aumentoestudio_changelist' %}">Excepciones por estudio</a>{% endif %}
+  </div>
+</div>
+
+<div class="panel">
+  <form class="filtros" method="post" action="{% url 'parametros:guardar_aumento' %}" style="margin:0">{% csrf_token %}
+    <div><label>Período</label><input type="month" name="periodo" required></div>
+    <div><label>% de aumento</label><input type="text" name="porcentaje" placeholder="1,9" size="6" required></div>
+    <div><label>Observaciones</label><input type="text" name="observaciones" size="40"></div>
+    <button class="btn" type="submit">Guardar % manual</button>
+  </form>
+  <p class="ayuda">Último IPC publicado: {% if ultimo_ipc %}{{ ultimo_ipc.periodo|mes }} ({{ ultimo_ipc.variacion|pct:2 }}){% else %}ninguno{% endif %}. INDEC publica a mediados del mes siguiente; la API de datos.gob.ar puede tardar unos días más.</p>
+</div>
+
+<table class="datos">
+  <thead><tr><th>Período</th><th class="num">IPC de M-1</th><th class="num">% aplicado</th><th>Origen</th>
+    <th class="num">Valor módulo haberes</th><th class="num">Módulo directores</th><th>Observaciones</th></tr></thead>
+  <tbody>
+  {% for f in filas %}
+    <tr>
+      <td>{{ f.periodo|mes }}</td>
+      <td class="num">{% if f.ipc %}{{ f.ipc.variacion|pct:2 }} <span class="muted">({{ f.ipc_periodo|mes_corto }})</span>{% else %}<span class="muted">no publicado</span>{% endif %}</td>
+      <td class="num">{% if f.aumento %}<strong>{{ f.aumento.porcentaje|pct:1 }}</strong>{% if f.difiere %} <span class="alerta warning">≠ IPC</span>{% endif %}{% else %}<span class="alerta warning">falta</span>{% endif %}</td>
+      <td>{{ f.aumento.get_origen_display|default:"" }}</td>
+      <td class="num">{{ f.modulo.valor|pesos }}</td>
+      <td class="num">{{ f.directores.valor|pesos }}</td>
+      <td class="muted">{{ f.aumento.observaciones|default:"" }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h2>Criterio de variación de nómina</h2>
+{% if criterio %}
+<p>Desde {{ criterio.vigente_desde|mes }}: si la dotación supera la nómina inicial en más de {{ criterio.umbral_pct|pct:0 }},
+  los empleados de la nómina inicial mantienen el valor por empleado y los adicionales llevan −{{ criterio.descuento_adicionales_pct|pct:0 }}.
+  Se activa o desactiva por estudio.
+  {% if user.is_staff %}<a href="{% url 'admin:parametros_criterionomina_change' criterio.pk %}">editar</a>{% endif %}</p>
+{% else %}
+<p class="muted">No hay un criterio vigente.</p>
+{% endif %}
+
+{% if tabla %}
+<h2>Tabla de módulos (solo para el valor de arranque): {{ tabla.nombre }}</h2>
+<p class="muted">Desde {{ tabla.vigente_desde|mes }} · Directores: {{ tabla.factor_directores|numero }} módulos · Casas particulares: {{ tabla.factor_casas_particulares|numero }} módulos.
+{% if user.is_staff %}<a href="{% url 'admin:parametros_tablamodulos_change' tabla.pk %}">editar / nueva versión</a>{% endif %}</p>
+<table class="datos" style="max-width:520px">
+  <thead><tr><th class="num">Desde (empleados)</th><th class="num">Alta</th><th class="num">Media</th><th class="num">Baja</th></tr></thead>
+  <tbody>{% for f in tabla.filas.all %}<tr><td class="num">{{ f.desde_cantidad }}</td><td class="num">{{ f.alta|numero:1 }}</td><td class="num">{{ f.media|numero:1 }}</td><td class="num">{{ f.baja|numero:1 }}</td></tr>{% endfor %}</tbody>
+</table>
+{% endif %}
+{% endblock %}

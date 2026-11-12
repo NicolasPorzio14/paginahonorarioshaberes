@@ -1,0 +1,57 @@
+{% extends "admin/base_site.html" %}
+{% load log %}
+
+{% block bodyclass %}{{ block.super }} panel-inicio{% endblock %}
+{% block coltype %}colM{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+{% block content_title %}
+<div class="panel-encabezado">
+  <h1>Panel de administración</h1>
+  <p>Acá se cargan y corrigen los datos del sistema. Los honorarios de cada mes se revisan y aprueban en
+    <a href="{% url 'honorarios:periodos' %}">Períodos</a>.</p>
+</div>
+{% endblock %}
+
+{% block content %}
+{% for seccion in app_list %}
+<section class="panel-seccion" id="{{ seccion.app_label }}">
+  <div class="panel-seccion-titulo">
+    <h2>{{ seccion.name }}</h2>
+    {% if seccion.descripcion %}<p>{{ seccion.descripcion }}</p>{% endif %}
+  </div>
+  <div class="panel-tarjetas">
+    {% for modelo in seccion.models %}
+    <div class="panel-tarjeta">
+      <a class="panel-tarjeta-titulo" href="{{ modelo.admin_url }}">{{ modelo.name }}</a>
+      {% if modelo.descripcion %}<p>{{ modelo.descripcion }}</p>{% endif %}
+      <div class="panel-tarjeta-acciones">
+        {% if modelo.admin_url %}<a class="btn-panel" href="{{ modelo.admin_url }}">{% if modelo.view_only %}Ver{% else %}Ver y editar{% endif %}</a>{% endif %}
+        {% if modelo.add_url %}<a class="btn-panel secundario" href="{{ modelo.add_url }}">+ Agregar</a>{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% empty %}
+<p>No tenés permisos para ver ni modificar nada.</p>
+{% endfor %}
+
+{% get_admin_log 8 as admin_log for_user user %}
+{% if admin_log %}
+<section class="panel-seccion">
+  <div class="panel-seccion-titulo"><h2>Tus últimos cambios</h2></div>
+  <ul class="panel-historial">
+    {% for entry in admin_log %}
+    <li>
+      <span class="accion accion-{% if entry.is_addition %}alta{% elif entry.is_change %}cambio{% else %}baja{% endif %}">{% if entry.is_addition %}Alta{% elif entry.is_change %}Cambio{% else %}Baja{% endif %}</span>
+      {% if entry.is_deletion or not entry.get_admin_url %}{{ entry.object_repr }}{% else %}<a href="{{ entry.get_admin_url }}">{{ entry.object_repr }}</a>{% endif %}
+      <span class="muted">· {% if entry.content_type %}{{ entry.content_type.name|capfirst }}{% endif %} · {{ entry.action_time|date:"d/m/Y H:i" }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block sidebar %}{% endblock %}

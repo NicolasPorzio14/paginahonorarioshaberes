@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% load formato %}
+{% block titulo %}Empresas{% endblock %}
+{% block contenido %}
+<h1>Empresas</h1>
+<form class="filtros" method="get">
+  <div><label>Buscar</label><input type="search" name="q" value="{{ q }}" placeholder="Razón social o CUIT"></div>
+  <div><label>Estudio</label><select name="estudio"><option value="">Todos</option>
+    {% for e in estudios %}<option value="{{ e.pk }}" {% if estudio_id == e.pk|stringformat:"s" %}selected{% endif %}>{{ e.nombre }}</option>{% endfor %}</select></div>
+  <div><label><input type="checkbox" name="inactivas" value="1" {% if inactivas %}checked{% endif %}> incluir inactivas</label></div>
+  <button class="btn" type="submit">Buscar</button>
+</form>
+<table class="datos">
+  <thead><tr><th>Empresa</th><th>Estudio</th><th>CUIT</th><th>Complejidad</th><th class="num">Nómina inicial</th><th class="num">Ajuste</th>
+    <th class="num">Empl. {{ periodo|mes_corto }}</th><th class="num">Honorario {{ periodo|mes_corto }}</th></tr></thead>
+  <tbody>
+  {% for e in empresas %}{% with h=ultimos|get:e.pk %}
+    <tr class="{% if not e.activo %}inactiva{% endif %}">
+      <td><a href="{% url 'clientes:empresa' e.pk %}">{{ e.razon_social }}</a></td>
+      <td><a href="{% url 'clientes:estudio' e.estudio_id %}">{{ e.estudio.nombre }}</a></td>
+      <td>{{ e.cuit|default:"—" }}</td>
+      <td>{{ e.get_complejidad_display }}{% if e.categoria != "NORMAL" %} · {{ e.get_categoria_display }}{% endif %}</td>
+      <td class="num">{{ e.nomina_inicial|default:"—" }}</td>
+      <td class="num">{% if e.ajuste_pct %}{{ e.ajuste_pct|pct:2 }}{% endif %}</td>
+      <td class="num">{{ h.cantidad|default:"" }}</td>
+      <td class="num">{% if h %}{{ h.honorario_final|pesos }}{% endif %}</td>
+    </tr>
+  {% endwith %}{% empty %}<tr><td colspan="8" class="muted">Sin resultados.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

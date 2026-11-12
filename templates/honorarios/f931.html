@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% load formato %}
+{% block titulo %}Cargar F931{% endblock %}
+{% block contenido %}
+<div class="encabezado">
+  <div>
+    <h1>Cargar F931</h1>
+    <p class="subtitulo">Se lee el CUIT, el mes y los empleados en nómina de cada F931 y se asocian a la empresa por CUIT.
+      Cada carga suma: no borra ni pisa lo cargado antes.</p>
+  </div>
+  <div class="acciones"><a class="btn" href="{% url 'honorarios:periodos' %}">Ir a Períodos</a></div>
+</div>
+
+<form method="post" enctype="multipart/form-data" class="panel subida-f931">{% csrf_token %}
+  <label for="archivos"><strong>Archivos</strong> — PDF de "Declaración en línea" (uno o varios) o un .zip con varios PDF</label>
+  <input type="file" id="archivos" name="archivos" accept=".pdf,.zip" multiple required>
+  <button class="btn primario" type="submit">Leer y cargar</button>
+  <p class="ayuda">Para cargar el F931 de un solo cliente y liquidarlo en el momento, usá "Cargar F931 y calcular" en su fila del período.</p>
+</form>
+
+{% if resultado %}
+<h2>Resultado de esta carga</h2>
+<table class="datos">
+  <thead><tr><th>Archivo</th><th>Resultado</th><th>CUIT</th><th>Mes</th><th class="num">Empleados</th><th>Detalle</th></tr></thead>
+  <tbody>
+  {% for a in resultado.archivos %}
+    <tr>
+      <td>{{ a.archivo }}</td>
+      <td><span class="estado-fila resultado-{{ a.estado }}">{% if a.estado == "CARGADO" %}Cargado{% elif a.estado == "SIN_CAMBIOS" %}Sin cambios{% elif a.estado == "PENDIENTE" %}Pendiente{% else %}Error{% endif %}</span></td>
+      <td>{{ a.datos.cuit|default:"" }}</td>
+      <td>{{ a.datos.periodo|mes_corto }}</td>
+      <td class="num">{{ a.datos.empleados|default:"" }}</td>
+      <td>{{ a.mensaje }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if resultado.periodos %}<p>Ir a los honorarios que usan estos F931:
+  {% for p in resultado.periodos %}<a href="{% url 'honorarios:periodo' p|iso_mes %}">F931 {{ p|mes_corto }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}
+  <span class="muted">(el honorario de un mes usa el F931 del mes anterior; Gutiérrez, el del mismo mes)</span></p>{% endif %}
+{% endif %}
+
+<h2>Pendientes de resolver {% if pendientes %}<span class="muted">({{ pendientes|length }})</span>{% endif %}</h2>
+{% if pendientes %}
+<table class="datos">
+  <thead><tr><th>Archivo</th><th>CUIT / razón social</th><th>Mes</th><th class="num">Empleados</th><th>Motivo</th><th>Resolver</th></tr></thead>
+  <tbody>
+  {% for p in pendientes %}
+    <tr>
+      <td>{{ p.archivo }}<br><span class="muted">{{ p.creado|date:"d/m/Y H:i" }}</span></td>
+      <td>{{ p.cuit }}<br><span class="muted">{{ p.razon_social }}</span></td>
+      <td>{{ p.periodo|mes_corto }}</td>
+      <td class="num">{{ p.cantidad }}{% if p.rectificativa %}<br><span class="muted">rect. {{ p.rectificativa }}</span>{% endif %}</td>
+      <td>{{ p.get_motivo_display }}{% if p.motivo == "CONFLICTO" %}: <strong>{{ p.empresa }}</strong> tiene {{ p.cantidad_actual }} y este F931 dice {{ p.cantidad }}.{% endif %}</td>
+      <td>
+        {% if p.motivo == "CONFLICTO" %}
+          <form method="post" action="{% url 'honorarios:f931_resolver' p.pk %}" class="inline">{% csrf_token %}
+            <button class="btn chico primario" name="accion" value="REEMPLAZAR">Usar {{ p.cantidad }}</button>
+            <button class="btn chico" name="accion" value="MANTENER">Mantener {{ p.cantidad_actual }}</button>
+          </form>
+        {% else %}
+          <form method="post" action="{% url 'honorarios:f931_resolver' p.pk %}" class="inline">{% csrf_token %}
+            <select name="empresa" required>
+              <option value="">Elegí la empresa…</option>
+              {% if p.opciones %}
+                {% for e in p.opciones %}<option value="{{ e.pk }}">{{ e.razon_social }} ({{ e.estudio }})</option>{% endfor %}
+              {% else %}
+                {% regroup empresas by estudio as por_estudio %}
+                {% for grupo in por_estudio %}<optgroup label="{{ grupo.grouper }}">
+                  {% for e in grupo.list %}<option value="{{ e.pk }}" {% if p.sugerida and p.sugerida.pk == e.pk %}selected{% endif %}>{{ e.razon_social }}{% if e.cuit %} · {{ e.cuit }}{% endif %}</option>{% endfor %}
+                </optgroup>{% endfor %}
+              {% endif %}
+            </select>
+            <button class="btn chico primario" name="accion" value="ASIGNAR">Asignar</button>
+          </form>
+          {% if p.sugerida %}<span class="ayuda">Sugerida por el nombre: {{ p.sugerida }}</span>{% endif %}
+          <form method="post" action="{% url 'honorarios:f931_resolver' p.pk %}" class="inline">{% csrf_token %}
+            <button class="btn chico" name="accion" value="DESCARTAR" onclick="return confirm('¿Descartar este F931?')">Descartar</button>
+          </form>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="ayuda">Al asignar un CUIT desconocido a una empresa sin CUIT, el CUIT queda guardado en la empresa y los próximos F931 se asocian solos.</p>
+{% else %}
+<p class="muted">No hay F931 pendientes.</p>
+{% endif %}
+
+<h2>Últimas cargas</h2>
+<table class="datos">
+  <thead><tr><th>Fecha</th><th>Archivos</th><th class="num">Leídos</th><th class="num">Cargados</th><th class="num">Sin cambios</th><th class="num">Pendientes</th><th class="num">Errores</th><th>Usuario</th></tr></thead>
+  <tbody>
+  {% for l in lotes %}
+    <tr><td>{{ l.creado|date:"d/m/Y H:i" }}</td><td>{{ l.nombre|truncatechars:60 }}</td><td class="num">{{ l.archivos }}</td>
+      <td class="num">{{ l.resumen.CARGADO|default:0 }}</td><td class="num">{{ l.resumen.SIN_CAMBIOS|default:0 }}</td>
+      <td class="num">{{ l.resumen.PENDIENTE|default:0 }}</td><td class="num">{{ l.resumen.ERROR|default:0 }}</td>
+      <td>{{ l.modificado_por|default:"—" }}</td></tr>
+  {% empty %}<tr><td colspan="8" class="muted">Todavía no se cargó ningún F931.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

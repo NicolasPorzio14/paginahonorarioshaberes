@@ -1,0 +1,37 @@
+{% load static %}<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Honorarios{% endblock %} · Sistema de Honorarios</title>
+  <link rel="stylesheet" href="{% static 'app.css' %}">
+</head>
+<body>
+{% if user.is_authenticated %}
+<header class="barra">
+  <a class="marca" href="{% url 'inicio' %}">Honorarios</a>
+  {% with seccion=request.resolver_match.app_name %}
+  <nav>
+    <a href="{% url 'inicio' %}" class="{% if not seccion %}activo{% endif %}">Inicio</a>
+    <a href="{% url 'honorarios:periodos' %}" class="{% if seccion == 'honorarios' and request.resolver_match.url_name != 'presupuesto' and request.resolver_match.url_name != 'f931' %}activo{% endif %}">Períodos</a>
+    <a href="{% url 'honorarios:f931' %}" class="{% if request.resolver_match.url_name == 'f931' %}activo{% endif %}">F931</a>
+    <a href="{% url 'clientes:estudios' %}" class="{% if seccion == 'clientes' %}activo{% endif %}">Clientes</a>
+    <a href="{% url 'parametros:panel' %}" class="{% if seccion == 'parametros' %}activo{% endif %}">Parámetros</a>
+    <a href="{% url 'honorarios:presupuesto' %}" class="{% if request.resolver_match.url_name == 'presupuesto' %}activo{% endif %}">Presupuestos</a>
+  </nav>
+  {% endwith %}
+  <div class="usuario">
+    {% if user.is_staff %}<a class="btn-panel-admin" href="{% url 'admin:index' %}">Panel de administración</a>{% endif %}
+    {{ user.get_full_name|default:user.username }}
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Salir</button></form>
+  </div>
+</header>
+{% endif %}
+<main>
+  {% if messages %}
+  <ul class="mensajes">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% block contenido %}{% endblock %}
+</main>
+</body>
+</html>

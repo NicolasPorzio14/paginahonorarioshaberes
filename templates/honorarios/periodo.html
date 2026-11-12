@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+{% load formato %}
+{% block titulo %}{{ periodo|mes }}{% endblock %}
+{% block contenido %}
+<div class="encabezado">
+  <div>
+    <h1>Honorarios {{ periodo|mes }}
+      {% if obj and obj.estado == "CERRADO" %}<span class="etiqueta-estado estado-CERRADO">Cerrado</span>{% endif %}</h1>
+    <p class="subtitulo">Cada cliente se liquida y se envía cuando tiene su F931 ({{ periodo_dotacion|mes }}{% if estudios_mismo_mes %}; {{ estudios_mismo_mes|join:", " }}: {{ periodo|mes }}{% endif %}).
+      Total del período: <strong>{{ total_general|pesos }}</strong></p>
+  </div>
+  <div class="acciones no-imprimir">
+    {% if editable %}
+      <a class="btn primario" href="{% url 'honorarios:f931' %}">Cargar F931</a>
+      <form method="post" action="{% url 'honorarios:calcular' periodo|iso_mes %}">{% csrf_token %}
+        <button class="btn" type="submit" title="Calcula todos los clientes que ya tienen su F931 cargado">Calcular los que tienen F931</button></form>
+      <a class="btn" href="{% url 'honorarios:dotacion' periodo|iso_mes %}">Carga manual de dotación</a>
+    {% endif %}
+    <a class="btn" href="{% url 'honorarios:exportar' periodo|iso_mes %}">Exportar a Excel</a>
+    {% if obj and obj.estado == "CERRADO" %}
+      <form method="post" action="{% url 'honorarios:estado' periodo|iso_mes 'ABIERTO' %}">{% csrf_token %}
+        <button class="btn" type="submit">Reabrir período</button></form>
+    {% elif obj %}
+      <form method="post" action="{% url 'honorarios:estado' periodo|iso_mes 'CERRADO' %}">{% csrf_token %}
+        <button class="btn peligro" type="submit" onclick="return confirm('¿Cerrar el período? Ya no se podrá modificar ningún cliente sin reabrirlo.')">Cerrar período</button></form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="chips-estado no-imprimir">
+  <a class="chip {% if not filtro_estado %}activo{% endif %}" href="?{% if estudio %}estudio={{ estudio.pk }}{% endif %}">Todos</a>
+  {% for clave, texto in estados %}
+    <a class="chip chip-{{ clave }} {% if filtro_estado == clave %}activo{% endif %}" href="?estado={{ clave }}{% if estudio %}&estudio={{ estudio.pk }}{% endif %}">{{ texto }} <strong>{{ conteo|get:clave }}</strong></a>
+  {% endfor %}
+</div>
+
+<form class="filtros no-imprimir" method="get">
+  {% if filtro_estado %}<input type="hidden" name="estado" value="{{ filtro_estado }}">{% endif %}
+  <div><label>Estudio</label><select name="estudio" onchange="this.form.submit()"><option value="">Todos</option>
+    {% for e in estudios %}<option value="{{ e.pk }}" {% if estudio.pk == e.pk %}selected{% endif %}>{{ e.nombre }}</option>{% endfor %}</select></div>
+  <div><label><input type="checkbox" name="alertas" value="1" {% if solo_alertas %}checked{% endif %} onchange="this.form.submit()"> solo con alertas</label></div>
+</form>
+
+{% if editable %}
+<form id="form-acciones" method="post" action="{% url 'honorarios:acciones' periodo|iso_mes %}" class="barra-acciones no-imprimir">
+  {% csrf_token %}
+  <input type="hidden" name="volver" value="{{ request.get_full_path }}">
+  <label class="sel-todos"><input type="checkbox" data-sel-grupo="todos"> Seleccionar todos</label>
+  <span class="muted" id="contador-sel">0 seleccionados</span>
+  <button class="btn" type="submit" name="accion" value="CALCULAR">Calcular</button>
+  <button class="btn" type="submit" name="accion" value="APROBAR">Aprobar</button>
+  <button class="btn" type="submit" name="accion" value="DESAPROBAR">Volver a calculado</button>
+  <button class="btn" type="submit" name="accion" value="ENVIADO" title="Hasta que esté el envío automático por mail">Marcar como enviados</button>
+  <span class="ayuda">Los seleccionados sin F931 se calculan con la cantidad del mes anterior y quedan con aviso.</span>
+</form>
+{% endif %}
+
+{% if not grupos %}
+  <div class="panel">No hay clientes para mostrar con este filtro.</div>
+{% endif %}
+
+<div class="tabla-scroll">
+<table class="datos tabla-periodo">
+  <thead><tr>
+    {% if editable %}<th class="no-imprimir"></th>{% endif %}
+    <th>Empresa</th><th>Estado</th><th class="num">Nómina inicial</th><th class="num">Empl. ant.</th><th class="num">Empl. F931</th>
+    <th class="num">%</th><th class="num">Mes anterior</th><th class="num">Valor x empl.</th><th class="num">Calculado</th>
+    <th class="num">Honorario</th><th>Alertas / detalle</th>{% if editable %}<th class="no-imprimir">Acción</th>{% endif %}
+  </tr></thead>
+  <tbody>
+  {% for g in grupos %}
+    <tr class="estudio">
+      {% if editable %}<td class="no-imprimir"><input type="checkbox" data-sel-grupo="{{ g.estudio.pk }}" title="Seleccionar todo el estudio"></td>{% endif %}
+      <td colspan="{% if editable %}12{% else %}11{% endif %}"><a href="{% url 'clientes:estudio' g.estudio.pk %}">{{ g.estudio.nombre }}</a>
+      <span style="font-weight:400"> · {{ g.estudio.get_frecuencia_ajuste_display|lower }}{% if g.estudio.descuento_pct %} · desc. {{ g.estudio.descuento_pct|pct:0 }} {{ g.estudio.get_descuento_modo_display|lower }}{% endif %}</span></td></tr>
+    {% for f in g.filas %}{% with h=f.h e=f.empresa %}
+    <tr>
+      {% if editable %}<td class="no-imprimir"><input type="checkbox" name="empresas" value="{{ e.pk }}" form="form-acciones" data-estudio="{{ g.estudio.pk }}"></td>{% endif %}
+      <td><a href="{% url 'clientes:empresa' e.pk %}">{{ e.razon_social }}</a>{% if e.cuit %}<br><span class="muted">{{ e.cuit }}</span>{% endif %}</td>
+      <td><span class="estado-fila estado-{{ f.estado }}">{% for clave, texto in estados %}{% if clave == f.estado %}{{ texto }}{% endif %}{% endfor %}</span>
+        {% if h.fecha_envio %}<br><span class="muted">{{ h.fecha_envio|date:"d/m H:i" }}</span>{% endif %}</td>
+      <td class="num">{{ e.nomina_inicial|default:"—" }}</td>
+      <td class="num">{{ f.anterior.cantidad|default:"—" }}</td>
+      <td class="num">{% if f.dotacion %}{{ f.dotacion.cantidad }}{% if f.dotacion.fuente != "F931" %}<br><span class="muted">{{ f.dotacion.get_fuente_display|lower }}</span>{% endif %}{% else %}—{% endif %}</td>
+      <td class="num">{% if h %}{{ h.porcentaje_aplicado|pct:1 }}{% endif %}</td>
+      <td class="num">{{ f.anterior.honorario_final|pesos }}</td>
+      <td class="num">{% if h %}{{ h.valor_unitario_base|pesos:2 }}{% endif %}</td>
+      <td class="num">{% if h %}{% if h.honorario_indexado is not None %}{{ h.honorario_indexado|pesos }}{% else %}{{ h.honorario_tabla|pesos }}{% if h.honorario_tabla is not None %}<br><span class="muted">tabla (alta)</span>{% endif %}{% endif %}{% endif %}</td>
+      <td class="num">{% if h %}<strong>{{ h.honorario_final|pesos }}</strong>{% if h.opcion_elegida == "MANUAL" %}<br><span class="muted">{% if "Excel" in h.motivo_ajuste %}valor del Excel{% else %}manual{% endif %}</span>{% endif %}{% endif %}</td>
+      <td>
+        {% if h %}
+        {% for al in h.alertas %}<span class="alerta {{ al.nivel }}">{{ al.mensaje }}</span>{% endfor %}
+        {% if h.motivo_ajuste and h.opcion_elegida == "MANUAL" and "Excel" not in h.motivo_ajuste %}<span class="alerta info">Motivo: {{ h.motivo_ajuste }}</span>{% endif %}
+        {% if h.detalle.indexado or h.detalle.tabla %}<details><summary>cálculo</summary>
+          {% if h.detalle.indexado %}<div class="formula">{{ h.detalle.indexado.formula }} = {{ h.honorario_indexado|pesos }}</div>{% endif %}
+          {% if h.detalle.tabla %}<div class="formula">Tabla (alta): {{ h.detalle.tabla.formula }} = {{ h.honorario_tabla|pesos }} ({{ h.detalle.tabla.fuente_modulo }})</div>{% endif %}
+          {% if h.detalle.porcentaje_periodos|length > 1 %}<div class="formula">% trimestral = suma de {{ h.detalle.porcentaje_periodos|join:", " }}</div>{% endif %}
+        </details>{% endif %}
+        {% elif f.estado == "SIN_F931" %}<span class="muted">Falta el F931 de {{ f.periodo_f931|mes_corto }}</span>{% endif %}
+      </td>
+      {% if editable %}<td class="no-imprimir acciones-fila">
+        {% if f.estado == "SIN_F931" %}
+          <form method="post" enctype="multipart/form-data" action="{% url 'honorarios:f931_fila' periodo|iso_mes e.pk %}" class="inline">{% csrf_token %}
+            <input type="hidden" name="volver" value="{{ request.get_full_path }}">
+            <input type="file" name="archivo" accept=".pdf" required class="archivo-chico">
+            <button class="btn chico primario" type="submit">Cargar F931 y calcular</button>
+          </form>
+        {% elif f.estado == "LISTO" %}
+          <form method="post" action="{% url 'honorarios:acciones' periodo|iso_mes %}" class="inline">{% csrf_token %}
+            <input type="hidden" name="volver" value="{{ request.get_full_path }}"><input type="hidden" name="empresas" value="{{ e.pk }}">
+            <button class="btn chico primario" type="submit" name="accion" value="CALCULAR">Calcular</button>
+          </form>
+        {% elif f.estado == "CALCULADO" %}
+          <form method="post" action="{% url 'honorarios:elegir' h.pk %}" class="inline">{% csrf_token %}
+            <input type="hidden" name="volver" value="{{ request.get_full_path }}">
+            <select name="opcion" onchange="this.form.querySelector('.manual').style.display = this.value === 'MANUAL' ? 'inline-flex' : 'none'">
+              {% if h.honorario_indexado is not None %}<option value="INDEXADO" {% if h.opcion_elegida == "INDEXADO" %}selected{% endif %}>Calculado</option>{% endif %}
+              {% if h.honorario_tabla is not None %}<option value="TABLA" {% if h.opcion_elegida == "TABLA" %}selected{% endif %}>Tabla (alta)</option>{% endif %}
+              <option value="MANUAL" {% if h.opcion_elegida == "MANUAL" %}selected{% endif %}>Manual</option>
+            </select>
+            <span class="manual" style="display:{% if h.opcion_elegida == 'MANUAL' %}inline-flex{% else %}none{% endif %};gap:4px">
+              <input type="text" name="manual" placeholder="Importe" value="{% if h.honorario_manual %}{{ h.honorario_manual|floatformat:0 }}{% endif %}" style="width:100px">
+              <input type="text" name="motivo" placeholder="Motivo (obligatorio)" value="{{ h.motivo_ajuste }}">
+            </span>
+            <button class="btn chico" type="submit">OK</button>
+          </form>
+          <form method="post" action="{% url 'honorarios:acciones' periodo|iso_mes %}" class="inline">{% csrf_token %}
+            <input type="hidden" name="volver" value="{{ request.get_full_path }}"><input type="hidden" name="empresas" value="{{ e.pk }}">
+            <button class="btn chico primario" type="submit" name="accion" value="APROBAR">Aprobar</button>
+          </form>
+        {% elif f.estado == "APROBADO" %}
+          <form method="post" action="{% url 'honorarios:acciones' periodo|iso_mes %}" class="inline">{% csrf_token %}
+            <input type="hidden" name="volver" value="{{ request.get_full_path }}"><input type="hidden" name="empresas" value="{{ e.pk }}">
+            <button class="btn chico primario" type="submit" name="accion" value="ENVIADO">Marcar enviado</button>
+            <button class="btn chico" type="submit" name="accion" value="DESAPROBAR">Volver a calculado</button>
+          </form>
+        {% endif %}
+      </td>{% endif %}
+    </tr>
+    {% endwith %}{% endfor %}
+    {% if g.total %}
+    <tr class="subtotal"><td colspan="{% if editable %}5{% else %}4{% endif %}">Subtotal {{ g.estudio.nombre }}</td><td class="num">{{ g.total.empleados|numero }}</td><td colspan="4"></td>
+      <td class="num">{{ g.total.subtotal|pesos }}</td><td colspan="{% if editable %}2{% else %}1{% endif %}"></td></tr>
+    {% if g.total.descuento %}<tr class="subtotal"><td colspan="{% if editable %}10{% else %}9{% endif %}">Descuento {{ g.estudio.descuento_pct|pct:0 }} sobre el total</td><td class="num">−{{ g.total.descuento|pesos }}</td><td colspan="{% if editable %}2{% else %}1{% endif %}"></td></tr>{% endif %}
+    <tr class="total"><td colspan="{% if editable %}10{% else %}9{% endif %}">Total a cobrar {{ g.estudio.nombre }} (clientes calculados)</td><td class="num">{{ g.total.total|pesos }}</td><td colspan="{% if editable %}2{% else %}1{% endif %}"></td></tr>
+    {% endif %}
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+{% if editable and obj %}
+<details class="no-imprimir" style="margin-top:12px"><summary>Opciones de recálculo</summary>
+  <form method="post" action="{% url 'honorarios:calcular' periodo|iso_mes %}" class="panel">{% csrf_token %}
+    <label><input type="checkbox" name="resetear" value="1"> descartar las opciones elegidas a mano</label><br>
+    <label><input type="checkbox" name="sobrescribir_excel" value="1"> recalcular también las empresas con valor migrado del Excel</label><br>
+    <button class="btn" type="submit">Recalcular los que tienen F931</button>
+    <p class="ayuda">Los clientes aprobados o enviados no se recalculan.</p>
+  </form>
+</details>
+{% endif %}
+
+<script>
+(function () {
+  const contador = document.getElementById("contador-sel");
+  const casillas = () => document.querySelectorAll('input[name="empresas"][form="form-acciones"]');
+  function actualizar() {
+    if (!contador) return;
+    const n = Array.from(casillas()).filter(c => c.checked).length;
+    contador.textContent = n + (n === 1 ? " seleccionado" : " seleccionados");
+  }
+  document.querySelectorAll("[data-sel-grupo]").forEach(function (grupo) {
+    grupo.addEventListener("change", function () {
+      const clave = grupo.dataset.selGrupo;
+      casillas().forEach(function (c) {
+        if (clave === "todos" || c.dataset.estudio === clave) c.checked = grupo.checked;
+      });
+      if (clave === "todos") document.querySelectorAll("[data-sel-grupo]").forEach(g => g.checked = grupo.checked);
+      actualizar();
+    });
+  });
+  casillas().forEach(c => c.addEventListener("change", actualizar));
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load formato %}
+{% block titulo %}Períodos{% endblock %}
+{% block contenido %}
+<div class="encabezado">
+  <div><h1>Períodos</h1><p class="subtitulo">El honorario del período M se calcula con el F931 de M-1.</p></div>
+  <form class="filtros" method="get" action="{% url 'honorarios:abrir_periodo' %}" style="margin:0">
+    <div><label>Ir a / crear período</label><input type="month" name="periodo" value="{{ sugerido|iso_mes }}" required></div>
+    <button class="btn primario" type="submit">Abrir</button>
+  </form>
+</div>
+<table class="datos">
+  <thead><tr><th>Período</th><th>Estado</th><th class="num">Empresas</th><th class="num">Empleados</th><th class="num">Total (sin desc. de estudios)</th><th>Calculado</th><th>Aprobado</th></tr></thead>
+  <tbody>
+  {% for f in filas %}
+    <tr>
+      <td><a href="{% url 'honorarios:periodo' f.p.periodo|iso_mes %}">{{ f.p.periodo|mes }}</a></td>
+      <td><span class="etiqueta-estado estado-{{ f.p.estado }}">{{ f.p.get_estado_display }}</span></td>
+      <td class="num">{{ f.r.empresas|default:"" }}</td>
+      <td class="num">{{ f.r.empleados|numero }}</td>
+      <td class="num">{{ f.r.total|pesos }}</td>
+      <td>{{ f.p.fecha_calculo|date:"d/m/Y H:i"|default:"—" }}</td>
+      <td>{{ f.p.fecha_aprobacion|date:"d/m/Y"|default:"—" }}{% if f.p.aprobado_por %} · {{ f.p.aprobado_por }}{% endif %}</td>
+    </tr>
+  {% empty %}<tr><td colspan="7" class="muted">Todavía no hay períodos.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load formato %}
+{% block titulo %}Clientes{% endblock %}
+{% block contenido %}
+<div class="encabezado">
+  <div>
+    <h1>Estudios y cuentas</h1>
+    <p class="subtitulo">Totales de {{ periodo|mes }} comparados con el mes anterior.</p>
+  </div>
+  <div class="acciones">
+    <a class="btn" href="{% url 'clientes:empresas' %}">Buscar empresa</a>
+    {% if user.is_staff %}<a class="btn" href="{% url 'admin:clientes_estudio_add' %}">Nuevo estudio</a>
+    <a class="btn" href="{% url 'admin:clientes_empresa_add' %}">Nueva empresa</a>{% endif %}
+  </div>
+</div>
+<form class="filtros" method="get">
+  <div><label>Período</label><input type="month" name="periodo" value="{{ periodo|iso_mes }}"></div>
+  <div><label><input type="checkbox" name="inactivos" value="1" {% if mostrar_inactivos %}checked{% endif %}> incluir inactivos</label></div>
+  <button class="btn" type="submit">Ver</button>
+</form>
+<table class="datos">
+  <thead><tr>
+    <th>Estudio</th><th>Ajuste</th><th>Descuento</th><th class="num">Empresas activas</th>
+    <th class="num">Empleados</th><th class="num">Mes anterior</th><th class="num">Subtotal</th>
+    <th class="num">Descuento</th><th class="num">Total</th><th class="num">Var.</th>
+  </tr></thead>
+  <tbody>
+  {% for f in filas %}
+    <tr class="{% if not f.estudio.activo %}inactiva{% endif %}">
+      <td><a href="{% url 'clientes:estudio' f.estudio.pk %}">{{ f.estudio.nombre }}</a></td>
+      <td>{{ f.estudio.get_frecuencia_ajuste_display }}</td>
+      <td>{% if f.estudio.descuento_pct %}{{ f.estudio.descuento_pct|pct:0 }} <span class="muted">({{ f.estudio.get_descuento_modo_display|lower }})</span>{% else %}—{% endif %}</td>
+      <td class="num">{{ f.activas }}</td>
+      <td class="num">{{ f.actual.empleados|numero }}</td>
+      <td class="num">{{ f.anterior.total|pesos }}</td>
+      <td class="num">{{ f.actual.subtotal|pesos }}</td>
+      <td class="num">{% if f.actual.descuento %}−{{ f.actual.descuento|pesos }}{% endif %}</td>
+      <td class="num"><strong>{{ f.actual.total|pesos }}</strong></td>
+      <td class="num">{{ f.variacion|pct:1 }}</td>
+    </tr>
+  {% endfor %}
+  <tr class="total"><td colspan="8">Total</td><td class="num">{{ total|pesos }}</td><td></td></tr>
+  </tbody>
+</table>
+{% endblock %}

@@ -1,0 +1,26 @@
+# Blueprint de Render (New + > Blueprint > elegir este repositorio).
+# Las variables con "sync: false" se completan en el panel de Render al crear el servicio.
+services:
+  - type: web
+    name: sistema-honorarios
+    runtime: python
+    plan: free
+    buildCommand: bash build.sh
+    startCommand: gunicorn config.wsgi:application
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: DJANGO_DEBUG
+        value: "0"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      # Base de datos: URL de PostgreSQL (por ejemplo, de Neon). Si se deja vacía se usa SQLite,
+      # que en el plan gratis de Render se borra en cada deploy o reinicio.
+      - key: DATABASE_URL
+        sync: false
+      - key: DJANGO_SUPERUSER_USERNAME
+        sync: false
+      - key: DJANGO_SUPERUSER_PASSWORD
+        sync: false
+      - key: DJANGO_SUPERUSER_EMAIL
+        sync: false

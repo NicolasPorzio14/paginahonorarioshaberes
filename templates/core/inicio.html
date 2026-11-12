@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% load formato %}
+{% block titulo %}Inicio{% endblock %}
+{% block contenido %}
+<div class="encabezado">
+  <div>
+    <h1>Inicio</h1>
+    <p class="subtitulo">{{ estudios }} estudios/cuentas activas · {{ empresas }} empresas activas</p>
+  </div>
+  <div class="acciones">
+    <a class="btn primario" href="{% url 'honorarios:periodo' periodo_actual|iso_mes %}">Ir a {{ periodo_actual|mes }}</a>
+  </div>
+</div>
+
+<div class="tarjetas">
+  <div class="tarjeta"><div class="etiqueta">Honorarios {{ periodo_actual|mes }}</div>
+    <div class="valor">{{ resumen_actual.total|pesos }}</div>
+    <div class="muted">{{ resumen_actual.empresas|default:0 }} empresas · {{ resumen_actual.empleados|default:0|numero }} empleados</div></div>
+  <div class="tarjeta"><div class="etiqueta">Con alertas para revisar</div>
+    <div class="valor">{{ con_alertas }}</div>
+    <div class="muted"><a href="{% url 'honorarios:periodo' periodo_actual|iso_mes %}?alertas=1">ver</a></div></div>
+  <div class="tarjeta"><div class="etiqueta">% de aumento {{ periodo_actual|mes_corto }}</div>
+    <div class="valor">{{ aumento_actual.porcentaje|pct:1 }}</div>
+    <div class="muted">{{ aumento_actual.get_origen_display|default:"sin cargar" }}</div></div>
+  <div class="tarjeta"><div class="etiqueta">% de aumento {{ periodo_siguiente|mes_corto }}</div>
+    <div class="valor">{{ aumento_siguiente.porcentaje|pct:1 }}</div>
+    <div class="muted">{% if aumento_siguiente %}{{ aumento_siguiente.get_origen_display }}{% else %}esperando IPC de {{ periodo_actual|mes_corto }}{% endif %}</div></div>
+  <div class="tarjeta"><div class="etiqueta">Último IPC publicado</div>
+    <div class="valor">{% if ultimo_ipc %}{{ ultimo_ipc.variacion|pct:2 }}{% else %}—{% endif %}</div>
+    <div class="muted">{% if ultimo_ipc %}{{ ultimo_ipc.periodo|mes }}{% endif %} · <a href="{% url 'parametros:panel' %}">actualizar</a></div></div>
+</div>
+
+<h2>Períodos sin cerrar</h2>
+<table class="datos">
+  <thead><tr><th>Período</th><th>Estado</th><th>Calculado</th><th></th></tr></thead>
+  <tbody>
+  {% for p in abiertos %}
+    <tr><td><a href="{% url 'honorarios:periodo' p.periodo|iso_mes %}">{{ p.periodo|mes }}</a></td>
+      <td><span class="etiqueta-estado estado-{{ p.estado }}">{{ p.get_estado_display }}</span></td>
+      <td>{{ p.fecha_calculo|date:"d/m/Y H:i"|default:"—" }}</td>
+      <td><a href="{% url 'honorarios:periodo' p.periodo|iso_mes %}">abrir</a></td></tr>
+  {% empty %}
+    <tr><td colspan="4" class="muted">No hay períodos abiertos.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if ultimo_cerrado %}<p class="muted">Último período cerrado: {{ ultimo_cerrado.periodo|mes }}.</p>{% endif %}
+{% endblock %}

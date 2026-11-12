@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% load formato %}
+{% block titulo %}{{ empresa.razon_social }}{% endblock %}
+{% block contenido %}
+<div class="encabezado">
+  <div>
+    <h1>{{ empresa.razon_social }}</h1>
+    <p class="subtitulo"><a href="{% url 'clientes:estudio' empresa.estudio_id %}">{{ empresa.estudio.nombre }}</a>
+      {% if not empresa.activo %} · <strong>inactiva</strong>{% endif %}</p>
+  </div>
+  <div class="acciones">{% if user.is_staff %}<a class="btn" href="{% url 'admin:clientes_empresa_change' empresa.pk %}">Editar</a>{% endif %}</div>
+</div>
+
+<div class="form-grid panel">
+  <div><div class="ayuda">CUIT</div>{{ empresa.cuit|default:"—" }}</div>
+  <div><div class="ayuda">Condición IVA</div>{{ empresa.get_condicion_iva_display|default:"—" }}</div>
+  <div><div class="ayuda">Domicilio</div>{{ empresa.domicilio|default:"—" }} {{ empresa.localidad }}</div>
+  <div><div class="ayuda">E-mails de facturación</div>{{ empresa.email_facturacion|default:"—" }}</div>
+  <div><div class="ayuda">Complejidad / categoría</div>{{ empresa.get_complejidad_display }} · {{ empresa.get_categoria_display }}</div>
+  <div><div class="ayuda">Nómina inicial</div>{{ empresa.nomina_inicial|default:"—" }}{% if not empresa.estudio.aplica_criterio_nomina %} <span class="muted">(el estudio no aplica el criterio del 15 %)</span>{% endif %}</div>
+  <div><div class="ayuda">Ajuste particular</div>{% if empresa.ajuste_pct %}{{ empresa.ajuste_pct|pct:2 }}{% else %}—{% endif %}</div>
+  <div><div class="ayuda">Redondeo</div>{{ empresa.regla_redondeo.1|lower }} a {{ empresa.regla_redondeo.0 }} dígitos</div>
+  <div><div class="ayuda">Grupo de envío</div>{{ empresa.grupo_envio|default:"—" }}{% if empresa.grupo_envio.emisor %} · factura {{ empresa.grupo_envio.emisor }}{% endif %}</div>
+  <div><div class="ayuda">Alta</div>{{ empresa.fecha_alta|mes|default:"—" }}</div>
+</div>
+{% if empresa.observaciones %}<details class="panel"><summary>Observaciones</summary><pre class="formula">{{ empresa.observaciones }}</pre></details>{% endif %}
+
+<form method="post" enctype="multipart/form-data" action="{% url 'honorarios:f931_empresa' empresa.pk %}" class="panel subida-f931">{% csrf_token %}
+  <label for="archivo-f931"><strong>Cargar F931 de esta empresa</strong> — se lee el mes y los empleados en nómina; el CUIT tiene que coincidir{% if not empresa.cuit %} (la empresa no tiene CUIT: se toma el del F931){% endif %}.</label>
+  <input type="file" id="archivo-f931" name="archivo" accept=".pdf" required>
+  <button class="btn primario" type="submit">Cargar F931</button>
+</form>
+
+<h2>Historial</h2>
+<table class="datos">
+  <thead><tr><th>Período</th><th class="num">Empleados</th><th class="num">%</th><th>Método</th>
+    <th class="num">Valor x empl.</th><th class="num">Calculado</th><th class="num">Honorario</th><th class="num">Honorario / empl.</th><th>Origen</th><th>Detalle</th></tr></thead>
+  <tbody>
+  {% for h in historial %}
+    <tr>
+      <td><a href="{% url 'honorarios:periodo' h.periodo|iso_mes %}?estudio={{ empresa.estudio_id }}">{{ h.periodo|mes }}</a></td>
+      <td class="num">{{ h.cantidad }}</td>
+      <td class="num">{{ h.porcentaje_aplicado|pct:1 }}</td>
+      <td>{{ h.get_metodo_aplicado_display }}</td>
+      <td class="num">{{ h.valor_unitario_base|pesos:2 }}</td>
+      <td class="num">{% if h.honorario_indexado is not None %}{{ h.honorario_indexado|pesos }}{% else %}{{ h.honorario_tabla|pesos }}{% endif %}</td>
+      <td class="num"><strong>{{ h.honorario_final|pesos }}</strong></td>
+      <td class="num">{{ h.valor_unitario|pesos }}</td>
+      <td>{{ h.get_origen_display }}{% if h.motivo_ajuste and h.origen != "EXCEL" %} · {{ h.motivo_ajuste }}{% endif %}</td>
+      <td class="formula">{% if h.detalle.indexado %}{{ h.detalle.indexado.formula }}{% elif h.detalle.tabla %}{{ h.detalle.tabla.formula }}{% elif h.detalle.hoja %}Excel: {{ h.detalle.hoja }} fila {{ h.detalle.fila }}{% endif %}</td>
+    </tr>
+  {% empty %}<tr><td colspan="10" class="muted">Sin historial.</td></tr>{% endfor %}
+  </tbody>
+</table>
+
+{% if extras %}
+<h2>Servicios extra</h2>
+<table class="datos"><thead><tr><th>Período</th><th>Concepto</th><th class="num">Monto</th></tr></thead><tbody>
+{% for x in extras %}<tr><td>{{ x.periodo|mes }}</td><td>{{ x.concepto }}</td><td class="num">{{ x.monto|pesos }}</td></tr>{% endfor %}
+</tbody></table>
+{% endif %}
+{% endblock %}
