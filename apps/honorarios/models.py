@@ -123,6 +123,10 @@ class HonorarioMensual(Auditado):
     )
 
     honorario_final = models.DecimalField("honorario", max_digits=14, decimal_places=2)
+    excluida_descuento = models.BooleanField(
+        "fuera del descuento del estudio", default=False, editable=False,
+        help_text="Copia del dato de la empresa al calcular: si después cambia, este mes no se altera.",
+    )
     origen = models.CharField(max_length=10, choices=[("CALCULO", "Cálculo"), ("EXCEL", "Excel")], default="CALCULO")
     alertas = models.JSONField(default=list, blank=True)
     detalle = models.JSONField(default=dict, blank=True)
@@ -134,6 +138,11 @@ class HonorarioMensual(Auditado):
         verbose_name="aprobado por",
     )
     fecha_envio = models.DateTimeField("fecha de envío", null=True, blank=True)
+
+    def save(self, *args, **kwargs):
+        if self._state.adding:
+            self.excluida_descuento = self.empresa.excluida_descuento_estudio
+        super().save(*args, **kwargs)
 
     @property
     def modificable(self) -> bool:

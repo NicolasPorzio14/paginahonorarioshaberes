@@ -9,10 +9,14 @@ Jerarquía:
 """
 import re
 from decimal import Decimal
+from typing import NamedTuple
 
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
-from apps.core import redondeo
+from apps.core import periodos, redondeo
+from apps.core.formato import pct
 from apps.core.models import Auditado
 
 
@@ -42,6 +46,32 @@ class ModoDescuento(models.TextChoices):
     NINGUNO = "NINGUNO", "Sin descuento"
     ARRANQUE = "ARRANQUE", "Incluido en el valor de arranque de cada empresa"
     TOTAL = "TOTAL", "Sobre el total del estudio"
+
+
+class Descuento(NamedTuple):
+    """Descuento de un estudio en un mes."""
+
+    pct: Decimal
+    modo: str
+
+    @property
+    def sobre_total(self) -> Decimal:
+        return self.pct if self.modo == ModoDescuento.TOTAL else Decimal("0")
+
+    @property
+    def de_arranque(self) -> Decimal:
+        return self.pct if self.modo == ModoDescuento.ARRANQUE else Decimal("0")
+
+    @property
+    def pct_texto(self) -> str:
+        return pct(self.pct, 0 if self.pct * 100 % 1 == 0 else 2)
+
+    @property
+    def texto(self) -> str:
+        """'20 % sobre el total del estudio', o vacío si no hay descuento."""
+        if not self.pct or self.modo == ModoDescuento.NINGUNO:
+            return ""
+        return f"{self.pct_texto} {ModoDescuento(self.modo).label.lower()}"
 
 
 class CondicionIVA(models.TextChoices):
@@ -115,6 +145,8 @@ class Estudio(Auditado):
         help_text="Solo para ajuste trimestral: en los meses sin ajuste se repite el importe anterior "
                   "aunque cambie la cantidad de empleados (como hace hoy PYL).",
     )
+    # Descuento inicial. Los cambios posteriores se cargan con su mes de vigencia (DescuentoEstudio)
+    # para no alterar los meses ya cerrados: para saber el de un mes, usar `descuento_en`.
     descuento_pct = models.DecimalField(
         "descuento", max_digits=6, decimal_places=4, default=Decimal("0"),
         help_text="Fracción: 0.20 = 20 %.",
@@ -141,6 +173,82 @@ class Estudio(Auditado):
 
     def lista_meses_ajuste(self) -> list[int]:
         return [int(m) for m in self.meses_ajuste.replace(" ", "").split(",") if m]
+
+    def descuento_en(self, periodo) -> Descuento:
+        """Descuento que rige en el período: el último cambio vigente o, si no hay, el inicial."""
+        cambios = [c for c in self.cambios_descuento.all() if c.vigente_desde <= periodo]
+        if not cambios:
+            return Descuento(self.descuento_pct, self.descuento_modo)
+        ultimo = max(cambios, key=lambda c: c.vigente_desde)
+        return Descuento(ultimo.descuento_pct, ultimo.descuento_modo)
+
+    def ultimo_mes_fijo(self):
+        """Último mes del estudio que ya no puede cambiar: está cerrado o tiene honorarios enviados."""
+        from apps.honorarios.models import EstadoHonorario, EstadoPeriodo, HonorarioMensual, Periodo
+
+        cerrados = Periodo.objects.filter(estado=EstadoPeriodo.CERRADO).values("periodo")
+        return HonorarioMensual.objects.filter(
+            models.Q(estado=EstadoHonorario.ENVIADO) | models.Q(periodo__in=cerrados), empresa__estudio=self,
+        ).aggregate(m=models.Max("periodo"))["m"]
+
+
+class DescuentoEstudio(Auditado):
+    """Cambio del descuento de un estudio a partir de un mes (0 % = se quita). Los meses anteriores
+    conservan el que tenían, y no se admite un cambio que alcance meses cerrados o enviados."""
+
+    estudio = models.ForeignKey(Estudio, on_delete=models.CASCADE, related_name="cambios_descuento")
+    vigente_desde = models.DateField(
+        "rige desde", help_text="Primer mes con el nuevo descuento (cualquier día de ese mes).",
+    )
+    descuento_pct = models.DecimalField(
+        "descuento", max_digits=6, decimal_places=4,
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("1"))],
+        help_text="Fracción: 0.20 = 20 %. 0 = sin descuento.",
+    )
+    descuento_modo = models.CharField(
+        "cómo se aplica", max_length=10, choices=ModoDescuento.choices, default=ModoDescuento.NINGUNO,
+    )
+    observaciones = models.CharField("motivo", max_length=255, blank=True)
+
+    class Meta:
+        verbose_name = "cambio de descuento"
+        verbose_name_plural = "cambios de descuento"
+        ordering = ["-vigente_desde"]
+        constraints = [
+            models.UniqueConstraint(fields=["estudio", "vigente_desde"], name="descuento_unico_por_mes"),
+        ]
+
+    def __str__(self):
+        texto = Descuento(self.descuento_pct, self.descuento_modo).texto or "sin descuento"
+        return f"Desde {periodos.corto(self.vigente_desde)}: {texto}"
+
+    def error_por_mes_fijo(self, *fechas) -> str:
+        """Mensaje si alguna de las fechas alcanza un mes cerrado o enviado; vacío si se puede."""
+        fijo = self.estudio.ultimo_mes_fijo() if self.estudio_id else None
+        if fijo is None or all(f > fijo for f in fechas):
+            return ""
+        return (f"{periodos.etiqueta(fijo)} ya está cerrado o enviado: el descuento solo se puede cambiar "
+                f"desde {periodos.etiqueta(periodos.siguiente(fijo))} en adelante.")
+
+    def clean(self):
+        if self.vigente_desde is None or self.descuento_pct is None:
+            return  # el campo ya tiene su propio error
+        self.vigente_desde = periodos.normalizar(self.vigente_desde)
+        if not self.descuento_pct:
+            self.descuento_modo = ModoDescuento.NINGUNO
+        elif self.descuento_modo == ModoDescuento.NINGUNO:
+            raise ValidationError({"descuento_modo": "Elegí cómo se aplica el descuento, o poné 0 % para quitarlo."})
+        original = DescuentoEstudio.objects.filter(pk=self.pk).first() if self.pk else None
+        campos = ("vigente_desde", "descuento_pct", "descuento_modo")
+        if original and all(getattr(original, c) == getattr(self, c) for c in campos):
+            return
+        fechas = [self.vigente_desde] + ([original.vigente_desde] if original else [])
+        if error := self.error_por_mes_fijo(*fechas):
+            raise ValidationError({"vigente_desde": error})
+
+    def save(self, *args, **kwargs):
+        self.vigente_desde = periodos.normalizar(self.vigente_desde)
+        super().save(*args, **kwargs)
 
 
 class ModoEnvio(models.TextChoices):
@@ -197,7 +305,9 @@ class Empresa(Auditado):
         help_text="Recargo (+) o descuento (−) sobre el valor de tabla del alta. 0.15 = 15 % más; −0.05 = 5 % menos.",
     )
     excluida_descuento_estudio = models.BooleanField(
-        "fuera del descuento del estudio", default=False, help_text="No participa del descuento sobre el total del estudio.",
+        "fuera del descuento del estudio", default=False, 
+        help_text="No participa del descuento sobre el total del estudio. Rige para los meses que se calculen "
+                  "de acá en adelante; los ya calculados no cambian.",
     )
     redondeo_digitos = models.SmallIntegerField(
         "redondear a", null=True, blank=True, choices=redondeo.DIGITOS, help_text="Vacío = el del estudio.",

@@ -29,7 +29,7 @@
     <tr class="{% if not f.estudio.activo %}inactiva{% endif %}">
       <td><a href="{% url 'clientes:estudio' f.estudio.pk %}">{{ f.estudio.nombre }}</a></td>
       <td>{{ f.estudio.get_frecuencia_ajuste_display }}</td>
-      <td>{% if f.estudio.descuento_pct %}{{ f.estudio.descuento_pct|pct:0 }} <span class="muted">({{ f.estudio.get_descuento_modo_display|lower }})</span>{% else %}—{% endif %}</td>
+      <td>{{ f.descuento.texto|default:"—" }}</td>
       <td class="num">{{ f.activas }}</td>
       <td class="num">{{ f.actual.empleados|numero }}</td>
       <td class="num">{{ f.anterior.total|pesos }}</td>

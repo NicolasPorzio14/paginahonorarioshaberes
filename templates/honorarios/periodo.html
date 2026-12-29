@@ -72,7 +72,7 @@
     <tr class="estudio">
       {% if editable %}<td class="no-imprimir"><input type="checkbox" data-sel-grupo="{{ g.estudio.pk|stringformat:"d" }}" title="Seleccionar todo el estudio"></td>{% endif %}
       <td colspan="{% if editable %}12{% else %}11{% endif %}"><a href="{% url 'clientes:estudio' g.estudio.pk %}">{{ g.estudio.nombre }}</a>
-      <span style="font-weight:400"> · {{ g.estudio.get_frecuencia_ajuste_display|lower }}{% if g.estudio.descuento_pct %} · desc. {{ g.estudio.descuento_pct|pct:0 }} {{ g.estudio.get_descuento_modo_display|lower }}{% endif %}</span></td></tr>
+      <span style="font-weight:400"> · {{ g.estudio.get_frecuencia_ajuste_display|lower }}{% if g.descuento.texto %} · desc. {{ g.descuento.texto }}{% endif %}</span></td></tr>
     {% for f in g.filas %}{% with h=f.h e=f.empresa %}
     <tr>
       {% if editable %}<td class="no-imprimir"><input type="checkbox" name="empresas" value="{{ e.pk|stringformat:"d" }}" form="form-acciones" data-estudio="{{ g.estudio.pk|stringformat:"d" }}"></td>{% endif %}
@@ -141,7 +141,7 @@
     {% if g.total %}
     <tr class="subtotal"><td colspan="{% if editable %}5{% else %}4{% endif %}">Subtotal {{ g.estudio.nombre }}</td><td class="num">{{ g.total.empleados|numero }}</td><td colspan="4"></td>
       <td class="num">{{ g.total.subtotal|pesos }}</td><td colspan="{% if editable %}2{% else %}1{% endif %}"></td></tr>
-    {% if g.total.descuento %}<tr class="subtotal"><td colspan="{% if editable %}10{% else %}9{% endif %}">Descuento {{ g.estudio.descuento_pct|pct:0 }} sobre el total</td><td class="num">−{{ g.total.descuento|pesos }}</td><td colspan="{% if editable %}2{% else %}1{% endif %}"></td></tr>{% endif %}
+    {% if g.total.descuento %}<tr class="subtotal"><td colspan="{% if editable %}10{% else %}9{% endif %}">Descuento {{ g.total.regla_descuento.pct_texto }} sobre el total</td><td class="num">−{{ g.total.descuento|pesos }}</td><td colspan="{% if editable %}2{% else %}1{% endif %}"></td></tr>{% endif %}
     <tr class="total"><td colspan="{% if editable %}10{% else %}9{% endif %}">Total a cobrar {{ g.estudio.nombre }} (clientes calculados)</td><td class="num">{{ g.total.total|pesos }}</td><td colspan="{% if editable %}2{% else %}1{% endif %}"></td></tr>
     {% endif %}
   {% endfor %}

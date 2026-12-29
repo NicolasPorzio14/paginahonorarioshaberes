@@ -32,7 +32,7 @@ def estudios(request):
     for estudio in consulta:
         actual, anterior = actuales.get(estudio.id), anteriores.get(estudio.id)
         filas.append({
-            "estudio": estudio, "actual": actual, "anterior": anterior,
+            "estudio": estudio, "descuento": estudio.descuento_en(periodo or date.today()), "actual": actual, "anterior": anterior,
             "variacion": (actual.total / anterior.total - 1) if actual and anterior and anterior.total else None,
             "activas": estudio.empresas.filter(activo=True).count(),
         })
@@ -63,6 +63,9 @@ def estudio(request, pk):
     empresas = estudio.empresas.all() if mostrar_inactivas else estudio.empresas.filter(Q(activo=True) | Q(id__in=matriz.keys()))
     filas = [{"empresa": e, "celdas": [matriz[e.id].get(p) for p in columnas]} for e in empresas]
     return render(request, "clientes/estudio.html", {
+        "descuento": estudio.descuento_en(hasta),
+        "cambios_descuento": sorted(estudio.cambios_descuento.all(), key=lambda c: c.vigente_desde),
+        "hay_descuento": any(t and t.descuento for t in historial),
         "estudio": estudio, "columnas": columnas, "historial": historial, "filas": filas,
         "meses": meses, "grupos": estudio.grupos_envio.select_related("emisor"),
         "mostrar_inactivas": mostrar_inactivas,

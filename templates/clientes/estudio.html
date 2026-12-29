@@ -7,7 +7,7 @@
     <h1>{{ estudio.nombre }}</h1>
     <p class="subtitulo">
       {{ estudio.get_frecuencia_ajuste_display }}{% if estudio.frecuencia_ajuste == "TRIMESTRAL" %} (meses {{ estudio.meses_ajuste }}){% if estudio.dotacion_solo_en_ajuste %}, la dotación solo impacta en el mes de ajuste{% endif %}{% endif %}
-      · Descuento: {% if estudio.descuento_pct %}{{ estudio.descuento_pct|pct:0 }} {{ estudio.get_descuento_modo_display|lower }}{% else %}no{% endif %}
+      · Descuento: {{ descuento.texto|default:"no" }}{% for c in cambios_descuento %} · {{ c }}{% endfor %}
       · Redondeo: {{ estudio.get_redondeo_modo_display|lower }}, {{ estudio.get_redondeo_digitos_display|lower }}
       · Módulo: {% if estudio.usa_modulo_general %}general (DATOS){% else %}propio del estudio{% endif %}
       · F931 {% if estudio.dotacion_mismo_mes %}del mismo mes{% else %}del mes anterior{% endif %}
@@ -50,8 +50,8 @@
     </tr>
   {% endfor %}
   <tr class="subtotal"><td colspan="2">Subtotal</td>{% for t in historial %}<td class="num">{{ t.subtotal|pesos }}</td>{% endfor %}</tr>
-  {% if estudio.descuento_modo == "TOTAL" %}
-  <tr class="subtotal"><td colspan="2">Descuento {{ estudio.descuento_pct|pct:0 }}</td>{% for t in historial %}<td class="num">{% if t %}−{{ t.descuento|pesos }}{% endif %}</td>{% endfor %}</tr>
+  {% if hay_descuento %}
+  <tr class="subtotal"><td colspan="2">Descuento sobre el total</td>{% for t in historial %}<td class="num">{% if t.descuento %}−{{ t.descuento|pesos }}<br><span class="muted">{{ t.regla_descuento.pct_texto }}</span>{% endif %}</td>{% endfor %}</tr>
   {% endif %}
   <tr class="total"><td colspan="2">Total a cobrar</td>{% for t in historial %}<td class="num">{{ t.total|pesos }}</td>{% endfor %}</tr>
   <tr><td colspan="2" class="muted">Empleados</td>{% for t in historial %}<td class="num muted">{{ t.empleados|numero }}</td>{% endfor %}</tr>

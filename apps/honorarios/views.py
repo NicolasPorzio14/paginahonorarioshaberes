@@ -12,7 +12,7 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from apps.clientes.models import Empresa, Estudio, ModoDescuento
+from apps.clientes.models import Empresa, Estudio
 from apps.core import periodos
 from apps.core.redondeo import ABAJO, redondear
 from apps.parametros import servicios as param
@@ -130,6 +130,7 @@ def detalle_periodo(request, periodo):
     totales = {t.estudio.id: t for t in totales_por_estudio(periodo, estudio)}
     for g in grupos:
         g["total"] = totales.get(g["estudio"].id)
+        g["descuento"] = g["estudio"].descuento_en(periodo)
 
     return render(request, "honorarios/periodo.html", {
         "periodo": periodo, "obj": obj, "grupos": grupos, "estados": ESTADOS_FILA, "conteo": conteo,
@@ -328,7 +329,7 @@ def presupuesto(request):
             if estudio:
                 valor_modulo, fuente = param.modulo_estudio(estudio, periodo, categoria_motor)
                 descuento = form.fraccion(d["descuento"]) if d["descuento"] not in (None, "") else (
-                    estudio.descuento_pct if estudio.descuento_modo == ModoDescuento.ARRANQUE else Decimal("0"))
+                    estudio.descuento_en(periodo).de_arranque)
             else:
                 tipo = "DIRECTORES" if categoria_motor == calculo.CATEGORIA_DIRECTORES else "GENERAL"
                 valor_modulo, fuente = param.modulo_general(periodo, tipo), "módulo general (hoja DATOS)"

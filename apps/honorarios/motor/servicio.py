@@ -18,7 +18,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
-from apps.clientes.models import Categoria, Empresa, Estudio, MetodoCalculo, ModoDescuento
+from apps.clientes.models import Categoria, Descuento, Empresa, Estudio, MetodoCalculo
 from apps.core import periodos
 from apps.core.redondeo import ARRIBA, redondear
 from apps.parametros import servicios as param
@@ -73,7 +73,7 @@ def _tabla(empresa: Empresa, periodo: date, cantidad: int, digitos: int, modo: s
     estudio = empresa.estudio
     categoria = _categoria_motor(empresa)
     valor_modulo, fuente = param.modulo_estudio(estudio, periodo, categoria)
-    descuento = estudio.descuento_pct if estudio.descuento_modo == ModoDescuento.ARRANQUE else Decimal("0")
+    descuento = estudio.descuento_en(periodo).de_arranque
     res = calculo.honorario_por_tabla(
         param.reglas_tabla(periodo), cantidad, empresa.complejidad, valor_modulo,
         categoria=categoria, ajuste_pct=empresa.ajuste_pct, descuento_pct=descuento,
@@ -395,6 +395,7 @@ def calcular_periodo(
             honorario.motivo_ajuste = ""
             honorario.eleccion_usuario = False
         honorario.honorario_final = importe_final(honorario)
+        honorario.excluida_descuento = empresa.excluida_descuento_estudio
         honorario.modificado_por = usuario
         honorario.save()
         resumen.calculadas += 1
@@ -498,10 +499,12 @@ class TotalEstudio:
     descuento: Decimal
     total: Decimal
     empleados: int
+    regla_descuento: Descuento   # el que regía ese mes
 
 
 def totales_por_estudio(periodo: date, estudio: Estudio | None = None) -> list[TotalEstudio]:
-    consulta = HonorarioMensual.objects.filter(periodo=periodo).select_related("empresa", "empresa__estudio")
+    consulta = HonorarioMensual.objects.filter(periodo=periodo).select_related(
+        "empresa", "empresa__estudio").prefetch_related("empresa__estudio__cambios_descuento")
     if estudio is not None:
         consulta = consulta.filter(empresa__estudio=estudio)
     por_estudio: dict[int, list[HonorarioMensual]] = {}
@@ -513,12 +516,14 @@ def totales_por_estudio(periodo: date, estudio: Estudio | None = None) -> list[T
         est = filas[0].empresa.estudio
         subtotal = sum((h.honorario_final for h in filas), Decimal("0"))
         descuento = Decimal("0")
-        if est.descuento_modo == ModoDescuento.TOTAL and est.descuento_pct:
-            base = sum((h.honorario_final for h in filas if not h.empresa.excluida_descuento_estudio), Decimal("0"))
-            descuento = redondear(base * est.descuento_pct, 0, ARRIBA)
+        regla = est.descuento_en(periodo)
+        if regla.sobre_total:
+            base = sum((h.honorario_final for h in filas if not h.excluida_descuento), Decimal("0"))
+            descuento = redondear(base * regla.sobre_total, 0, ARRIBA)
         totales.append(TotalEstudio(
             estudio=est, honorarios=filas, subtotal=subtotal, descuento=descuento,
             total=subtotal - descuento, empleados=sum(h.cantidad for h in filas),
+            regla_descuento=regla,
         ))
     totales.sort(key=lambda t: (not t.estudio.es_directo, t.estudio.nombre))
     return totales

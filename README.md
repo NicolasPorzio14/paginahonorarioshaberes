@@ -80,7 +80,9 @@ Metodología confirmada por HABERES (noviembre 2026):
 - **Trimestral** (Lomazzi, Ana Maugeri, PYL): en enero, abril, julio y octubre se aplica la **suma** de los
   % de los tres meses anteriores. PYL además mantiene el importe en los meses sin ajuste aunque cambie la dotación.
 - **Descuento de estudio**: incluido en el valor de arranque (Martínez, Vicente, PYL, Lomazzi, Ana) o sobre
-  el total del estudio (Castaños, Gutiérrez).
+  el total del estudio (Castaños, Gutiérrez). Para modificarlo o quitarlo se agrega en el estudio un **cambio de
+  descuento** con el mes desde el que rige: los meses anteriores conservan el que tenían y no se admite un cambio
+  que alcance meses cerrados o enviados. No se da de baja solo.
 - **Redondeo**: por estudio y, si hace falta, por empresa (hacia arriba al peso, a la centena, etc.).
 - Todos los parámetros tienen vigencia: una tabla de módulos nueva no altera los períodos anteriores.
 

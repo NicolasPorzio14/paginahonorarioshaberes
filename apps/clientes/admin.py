@@ -1,9 +1,14 @@
+from datetime import date
+
+from django import forms
 from django.contrib import admin
+from django.core.exceptions import ValidationError
 from django.urls import reverse
 
+from apps.core import periodos
 from apps.core.admin_utils import PanelAdmin, PorcentajeAdminMixin, enlace, pct
 
-from .models import Emisor, Empresa, Estudio, GrupoEnvio, ModoDescuento
+from .models import Descuento, DescuentoEstudio, Emisor, Empresa, Estudio, GrupoEnvio
 
 
 class AuditadoAdmin(PanelAdmin):
@@ -35,6 +40,31 @@ class EmpresaInline(admin.TabularInline):
     show_change_link = True
 
 
+class CambioDescuentoForm(forms.ModelForm):
+    def clean_vigente_desde(self):
+        return periodos.normalizar(self.cleaned_data["vigente_desde"])
+
+
+class CambioDescuentoFormSet(forms.BaseInlineFormSet):
+    def clean(self):
+        super().clean()
+        for form in self.deleted_forms:
+            if form.instance.pk:
+                vigente = DescuentoEstudio.objects.get(pk=form.instance.pk).vigente_desde
+                if error := form.instance.error_por_mes_fijo(vigente):
+                    raise ValidationError(f"No se puede borrar el cambio de {periodos.corto(vigente)}. {error}")
+
+
+class CambioDescuentoInline(PorcentajeAdminMixin, admin.TabularInline):
+    model = DescuentoEstudio
+    form = CambioDescuentoForm
+    formset = CambioDescuentoFormSet
+    campos_porcentaje = {"descuento_pct": "Ejemplo: 20 = 20 %. Para quitarlo, 0."}
+    fields = ("vigente_desde", "descuento_pct", "descuento_modo", "observaciones")
+    extra = 0
+    verbose_name_plural = "Cambios de descuento (rigen desde el mes indicado; los anteriores no se modifican)"
+
+
 @admin.register(Estudio)
 class EstudioAdmin(PorcentajeAdminMixin, AuditadoAdmin):
     campos_porcentaje = {"descuento_pct": "Ejemplo: 20 = 20 %."}
@@ -43,7 +73,7 @@ class EstudioAdmin(PorcentajeAdminMixin, AuditadoAdmin):
     list_editable = ("dotacion_mismo_mes", "aplica_criterio_nomina", "activo")
     list_filter = ("activo", "es_directo", "frecuencia_ajuste", "aplica_criterio_nomina")
     search_fields = ("nombre", "cuit", "emails")
-    inlines = [EmpresaInline]
+    inlines = [CambioDescuentoInline, EmpresaInline]
     fieldsets = (
         (None, {"fields": ("nombre", "codigo", "es_directo", "activo")}),
         ("Contacto y facturación", {"fields": ("cuit", "emails", "domicilio", "localidad")}),
@@ -62,12 +92,40 @@ class EstudioAdmin(PorcentajeAdminMixin, AuditadoAdmin):
         ("Otros", {"fields": ("observaciones", "creado", "modificado", "modificado_por"), "classes": ("collapse",)}),
     )
 
+    def get_fieldsets(self, request, obj=None):
+        """Con meses cerrados o enviados, el descuento inicial se ve pero no se edita: se carga un cambio."""
+        fieldsets = super().get_fieldsets(request, obj)
+        if not self._descuento_fijo(obj):
+            return fieldsets
+        return [
+            (titulo, {**opciones, "fields": ("descuento_inicial",) + tuple(
+                c for c in opciones["fields"] if c not in ("descuento_pct", "descuento_modo"))}
+             if "descuento_pct" in opciones["fields"] else opciones)
+            for titulo, opciones in fieldsets
+        ]
+
+    def get_readonly_fields(self, request, obj=None):
+        campos = tuple(super().get_readonly_fields(request, obj))
+        return campos + ("descuento_inicial",) if self._descuento_fijo(obj) else campos
+
+    @staticmethod
+    def _descuento_fijo(obj):
+        return obj is not None and obj.pk is not None and obj.ultimo_mes_fijo() is not None
+
+    def save_formset(self, request, form, formset, change):
+        if formset.model is DescuentoEstudio:
+            for f in formset.forms:
+                f.instance.modificado_por = request.user
+        super().save_formset(request, form, formset, change)
+
+    @admin.display(description="Descuento inicial")
+    def descuento_inicial(self, obj):
+        texto = Descuento(obj.descuento_pct, obj.descuento_modo).texto or "Sin descuento"
+        return f"{texto}. Para modificarlo o quitarlo, agregá un cambio de descuento más abajo."
+
     @admin.display(description="Descuento")
     def descuento(self, obj):
-        if not obj.descuento_pct or obj.descuento_modo == ModoDescuento.NINGUNO:
-            return "—"
-        donde = "sobre el total" if obj.descuento_modo == ModoDescuento.TOTAL else "en el alta"
-        return f"{pct(obj.descuento_pct, 0)} {donde}"
+        return obj.descuento_en(date.today()).texto or "—"
 
     @admin.display(description="Empresas activas")
     def empresas_activas(self, obj):
