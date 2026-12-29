@@ -28,16 +28,16 @@
 </div>
 
 <div class="chips-estado no-imprimir">
-  <a class="chip {% if not filtro_estado %}activo{% endif %}" href="?{% if estudio %}estudio={{ estudio.pk }}{% endif %}">Todos</a>
+  <a class="chip {% if not filtro_estado %}activo{% endif %}" href="?{% if estudio %}estudio={{ estudio.pk|stringformat:"d" }}{% endif %}">Todos</a>
   {% for clave, texto in estados %}
-    <a class="chip chip-{{ clave }} {% if filtro_estado == clave %}activo{% endif %}" href="?estado={{ clave }}{% if estudio %}&estudio={{ estudio.pk }}{% endif %}">{{ texto }} <strong>{{ conteo|get:clave }}</strong></a>
+    <a class="chip chip-{{ clave }} {% if filtro_estado == clave %}activo{% endif %}" href="?estado={{ clave }}{% if estudio %}&estudio={{ estudio.pk|stringformat:"d" }}{% endif %}">{{ texto }} <strong>{{ conteo|get:clave }}</strong></a>
   {% endfor %}
 </div>
 
 <form class="filtros no-imprimir" method="get">
   {% if filtro_estado %}<input type="hidden" name="estado" value="{{ filtro_estado }}">{% endif %}
   <div><label>Estudio</label><select name="estudio" onchange="this.form.submit()"><option value="">Todos</option>
-    {% for e in estudios %}<option value="{{ e.pk }}" {% if estudio.pk == e.pk %}selected{% endif %}>{{ e.nombre }}</option>{% endfor %}</select></div>
+    {% for e in estudios %}<option value="{{ e.pk|stringformat:"d" }}" {% if estudio.pk == e.pk %}selected{% endif %}>{{ e.nombre }}</option>{% endfor %}</select></div>
   <div><label><input type="checkbox" name="alertas" value="1" {% if solo_alertas %}checked{% endif %} onchange="this.form.submit()"> solo con alertas</label></div>
 </form>
 
@@ -70,12 +70,12 @@
   <tbody>
   {% for g in grupos %}
     <tr class="estudio">
-      {% if editable %}<td class="no-imprimir"><input type="checkbox" data-sel-grupo="{{ g.estudio.pk }}" title="Seleccionar todo el estudio"></td>{% endif %}
+      {% if editable %}<td class="no-imprimir"><input type="checkbox" data-sel-grupo="{{ g.estudio.pk|stringformat:"d" }}" title="Seleccionar todo el estudio"></td>{% endif %}
       <td colspan="{% if editable %}12{% else %}11{% endif %}"><a href="{% url 'clientes:estudio' g.estudio.pk %}">{{ g.estudio.nombre }}</a>
       <span style="font-weight:400"> · {{ g.estudio.get_frecuencia_ajuste_display|lower }}{% if g.estudio.descuento_pct %} · desc. {{ g.estudio.descuento_pct|pct:0 }} {{ g.estudio.get_descuento_modo_display|lower }}{% endif %}</span></td></tr>
     {% for f in g.filas %}{% with h=f.h e=f.empresa %}
     <tr>
-      {% if editable %}<td class="no-imprimir"><input type="checkbox" name="empresas" value="{{ e.pk }}" form="form-acciones" data-estudio="{{ g.estudio.pk }}"></td>{% endif %}
+      {% if editable %}<td class="no-imprimir"><input type="checkbox" name="empresas" value="{{ e.pk|stringformat:"d" }}" form="form-acciones" data-estudio="{{ g.estudio.pk|stringformat:"d" }}"></td>{% endif %}
       <td><a href="{% url 'clientes:empresa' e.pk %}">{{ e.razon_social }}</a>{% if e.cuit %}<br><span class="muted">{{ e.cuit }}</span>{% endif %}</td>
       <td><span class="estado-fila estado-{{ f.estado }}">{% for clave, texto in estados %}{% if clave == f.estado %}{{ texto }}{% endif %}{% endfor %}</span>
         {% if h.fecha_envio %}<br><span class="muted">{{ h.fecha_envio|date:"d/m H:i" }}</span>{% endif %}</td>
@@ -107,7 +107,7 @@
           </form>
         {% elif f.estado == "LISTO" %}
           <form method="post" action="{% url 'honorarios:acciones' periodo|iso_mes %}" class="inline">{% csrf_token %}
-            <input type="hidden" name="volver" value="{{ request.get_full_path }}"><input type="hidden" name="empresas" value="{{ e.pk }}">
+            <input type="hidden" name="volver" value="{{ request.get_full_path }}"><input type="hidden" name="empresas" value="{{ e.pk|stringformat:"d" }}">
             <button class="btn chico primario" type="submit" name="accion" value="CALCULAR">Calcular</button>
           </form>
         {% elif f.estado == "CALCULADO" %}
@@ -125,12 +125,12 @@
             <button class="btn chico" type="submit">OK</button>
           </form>
           <form method="post" action="{% url 'honorarios:acciones' periodo|iso_mes %}" class="inline">{% csrf_token %}
-            <input type="hidden" name="volver" value="{{ request.get_full_path }}"><input type="hidden" name="empresas" value="{{ e.pk }}">
+            <input type="hidden" name="volver" value="{{ request.get_full_path }}"><input type="hidden" name="empresas" value="{{ e.pk|stringformat:"d" }}">
             <button class="btn chico primario" type="submit" name="accion" value="APROBAR">Aprobar</button>
           </form>
         {% elif f.estado == "APROBADO" %}
           <form method="post" action="{% url 'honorarios:acciones' periodo|iso_mes %}" class="inline">{% csrf_token %}
-            <input type="hidden" name="volver" value="{{ request.get_full_path }}"><input type="hidden" name="empresas" value="{{ e.pk }}">
+            <input type="hidden" name="volver" value="{{ request.get_full_path }}"><input type="hidden" name="empresas" value="{{ e.pk|stringformat:"d" }}">
             <button class="btn chico primario" type="submit" name="accion" value="ENVIADO">Marcar enviado</button>
             <button class="btn chico" type="submit" name="accion" value="DESAPROBAR">Volver a calculado</button>
           </form>

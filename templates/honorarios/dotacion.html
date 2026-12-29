@@ -12,7 +12,7 @@
 </div>
 <form class="filtros" method="get">
   <div><label>Estudio</label><select name="estudio" onchange="this.form.submit()"><option value="">Todos</option>
-    {% for e in estudios %}<option value="{{ e.pk }}" {% if estudio_id == e.pk|stringformat:"s" %}selected{% endif %}>{{ e.nombre }}</option>{% endfor %}</select></div>
+    {% for e in estudios %}<option value="{{ e.pk|stringformat:"d" }}" {% if estudio_id == e.pk|stringformat:"s" %}selected{% endif %}>{{ e.nombre }}</option>{% endfor %}</select></div>
 </form>
 <form method="post">{% csrf_token %}
   <input type="hidden" name="estudio" value="{{ estudio_id|default:'' }}">
@@ -27,7 +27,7 @@
         <td>{{ f.periodo_f931|mes_corto }}</td>
         <td class="num">{{ f.anterior.cantidad|default:"—" }}</td>
         <td class="num">{% if f.actual %}{{ f.actual.cantidad }} <span class="muted">({{ f.actual.get_fuente_display|lower }})</span>{% else %}—{% endif %}</td>
-        <td class="num"><input type="number" min="0" name="q_{{ f.empresa.pk }}" style="width:80px" placeholder="{{ f.sugerido }}"></td>
+        <td class="num"><input type="number" min="0" name="q_{{ f.empresa.pk|stringformat:"d" }}" style="width:80px" placeholder="{{ f.sugerido }}"></td>
       </tr>
     {% endfor %}
     </tbody>

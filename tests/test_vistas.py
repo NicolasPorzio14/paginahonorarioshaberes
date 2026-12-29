@@ -96,3 +96,17 @@ def test_carga_de_dotacion(cliente, datos):
     r = cliente.post(url, {f"q_{datos.pk}": "12"})
     assert r.status_code == 302
     assert datos.dotaciones.get(periodo=date(2026, 10, 1)).cantidad == 12
+
+
+@pytest.mark.django_db
+def test_acciones_con_id_mayor_a_mil(cliente, estudio_martinez):
+    """Los id de empresa van sin separador de miles ("1.210" no se reconoce como empresa)."""
+    empresa = crear_empresa(estudio_martinez, pk=1210)
+    crear_honorario(empresa, date(2026, 9, 1), 10, "220236")
+    crear_dotacion(empresa, date(2026, 9, 1), 10)
+    calcular_periodo(date(2026, 10, 1))
+
+    html = cliente.get(reverse("honorarios:periodo", args=["2026-10"])).content.decode()
+    assert 'name="empresas" value="1210"' in html and "1.210" not in html
+    html = cliente.get(reverse("honorarios:dotacion", args=["2026-10"])).content.decode()
+    assert 'name="q_1210"' in html

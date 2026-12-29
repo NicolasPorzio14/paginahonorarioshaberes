@@ -38,7 +38,7 @@
   <tbody>
   {% for h in historial %}
     <tr>
-      <td><a href="{% url 'honorarios:periodo' h.periodo|iso_mes %}?estudio={{ empresa.estudio_id }}">{{ h.periodo|mes }}</a></td>
+      <td><a href="{% url 'honorarios:periodo' h.periodo|iso_mes %}?estudio={{ empresa.estudio_id|stringformat:"d" }}">{{ h.periodo|mes }}</a></td>
       <td class="num">{{ h.cantidad }}</td>
       <td class="num">{{ h.porcentaje_aplicado|pct:1 }}</td>
       <td>{{ h.get_metodo_aplicado_display }}</td>

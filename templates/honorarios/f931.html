@@ -63,11 +63,11 @@
             <select name="empresa" required>
               <option value="">Elegí la empresa…</option>
               {% if p.opciones %}
-                {% for e in p.opciones %}<option value="{{ e.pk }}">{{ e.razon_social }} ({{ e.estudio }})</option>{% endfor %}
+                {% for e in p.opciones %}<option value="{{ e.pk|stringformat:"d" }}">{{ e.razon_social }} ({{ e.estudio }})</option>{% endfor %}
               {% else %}
                 {% regroup empresas by estudio as por_estudio %}
                 {% for grupo in por_estudio %}<optgroup label="{{ grupo.grouper }}">
-                  {% for e in grupo.list %}<option value="{{ e.pk }}" {% if p.sugerida and p.sugerida.pk == e.pk %}selected{% endif %}>{{ e.razon_social }}{% if e.cuit %} · {{ e.cuit }}{% endif %}</option>{% endfor %}
+                  {% for e in grupo.list %}<option value="{{ e.pk|stringformat:"d" }}" {% if p.sugerida and p.sugerida.pk == e.pk %}selected{% endif %}>{{ e.razon_social }}{% if e.cuit %} · {{ e.cuit }}{% endif %}</option>{% endfor %}
                 </optgroup>{% endfor %}
               {% endif %}
             </select>

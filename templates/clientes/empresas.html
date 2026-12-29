@@ -6,7 +6,7 @@
 <form class="filtros" method="get">
   <div><label>Buscar</label><input type="search" name="q" value="{{ q }}" placeholder="Razón social o CUIT"></div>
   <div><label>Estudio</label><select name="estudio"><option value="">Todos</option>
-    {% for e in estudios %}<option value="{{ e.pk }}" {% if estudio_id == e.pk|stringformat:"s" %}selected{% endif %}>{{ e.nombre }}</option>{% endfor %}</select></div>
+    {% for e in estudios %}<option value="{{ e.pk|stringformat:"d" }}" {% if estudio_id == e.pk|stringformat:"s" %}selected{% endif %}>{{ e.nombre }}</option>{% endfor %}</select></div>
   <div><label><input type="checkbox" name="inactivas" value="1" {% if inactivas %}checked{% endif %}> incluir inactivas</label></div>
   <button class="btn" type="submit">Buscar</button>
 </form>
